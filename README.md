@@ -1,188 +1,106 @@
 <div align="center">
 
-# 🚗 Car License Plate Detection & Recognition Assignment
+# 🚗 Indian License Plate Recognition with PaddleOCR: PP-OCRv5 vs PP-OCRv4
 
-### Using PaddleOCR (PPOCR) v5 & v4
+**Fine-tuning, evaluating and comparing PaddleOCR text recognisers on real Indian vehicle photos**
 
-![Python](https://img.shields.io/badge/Python-3.7+-blue.svg)
-![PaddleOCR](https://img.shields.io/badge/PaddleOCR-3.0-orange.svg)
-![Colab](https://img.shields.io/badge/Google-Colab-yellow.svg)
-![License](https://img.shields.io/badge/License-MIT-green.svg)
+![Python](https://img.shields.io/badge/Python-3.10+-blue.svg)
+![PaddlePaddle](https://img.shields.io/badge/PaddlePaddle--GPU-3.3.1-blue.svg)
+![PaddleOCR](https://img.shields.io/badge/PaddleOCR-3.8.0-orange.svg)
+![Colab](https://img.shields.io/badge/Google-Colab%20T4-yellow.svg)
 
-**Create functional training and inference pipelines for license plate recognition**
-
-[📚 Documentation](#-reference-resource) • [📋 Requirements](#-requirements) • [✅ Evaluation](#-evaluation-criteria)
-
----
-
-</div>
-
-## 📋 Assignment Overview
-
-Create **two comprehensive Google Colab notebooks** for training and inference on car license plate detection and recognition using **PaddleOCR (PPOCR) v5** and **PPOCR v4** models.
-
-> ⚠️ **Important**: You are free to use AI tools (ChatGPT, Claude, etc.) for assistance, but the final notebooks must be **fully functional and executable end-to-end**.
-
----
-
-## 🎯 Deliverables
-
-### 📓 Notebook 1: Training Pipeline
-
-**File**: `PPOCR_License_Plate_Training.ipynb`
-
-| Section | Description |
-|---------|-------------|
-| 🔧 **Setup** | Install PaddleOCR and dependencies |
-| 📊 **Dataset** | Prepare your own dataset (min. 100 images) |
-| 📥 **Models** | Download pre-trained PP-OCRv5 & PP-OCRv4 models |
-| 🚀 **Training** | Train both PPOCR v5 and v4 models |
-| 📈 **Visualization** | Display loss curves, accuracy metrics |
-| ✅ **Evaluation** | Evaluate models on validation set |
-| 💾 **Export** | Export models to inference format |
-| 📊 **Comparison** | Compare results and summarize findings |
-
-#### Key Components:
-- ✅ Setup and installation
-- ✅ **Dataset preparation** (you must gather your own dataset with minimum **100 images**)
-- ✅ Pre-trained model download (PP-OCRv5_server_rec and PP-OCRv4_server_rec)
-- ✅ Training pipeline for both PPOCR v5 and v4 models
-- ✅ Training progress visualization (loss curves, accuracy metrics)
-- ✅ Model evaluation on validation set
-- ✅ Model export to inference format
-- ✅ Results comparison and summary
-
----
-
-### 🔍 Notebook 2: Inference Pipeline
-
-**File**: `PPOCR_License_Plate_Inference.ipynb`
-
-| Section | Description |
-|---------|-------------|
-| 🔧 **Setup** | Load trained models |
-| 🖼️ **Images** | Prepare test images |
-| 🔮 **Inference** | Run inference with both models |
-| 🎨 **Annotations** | Visualize results with bounding boxes |
-| 📊 **Comparison** | Side-by-side model comparison |
-| 📦 **Batch** | Process multiple images |
-| 🔍 **Analysis** | Error analysis and insights |
-
-#### Key Components:
-- ✅ Setup and model loading (PPOCR v5 and v4)
-- ✅ Test image preparation
-- ✅ Inference on test images with both models
-- ✅ **Annotated results** showing:
-  - 🖼️ Original images
-  - 📦 Bounding boxes and recognized text
-  - 📊 Confidence scores
-- ✅ Side-by-side comparison of PPOCR v5 vs v4 results
-- ✅ Batch processing with summary statistics
-- ✅ Error analysis
-- ✅ Results visualization and export
-
----
-
-## 📌 Requirements
-
-### 📸 Dataset Requirements
-
-| Requirement | Details |
-|------------|---------|
-| **Minimum Size** | 🎯 **100 images** of car license plates |
-| **Collection** | You must collect your own dataset |
-| **Format** | PPOCR text recognition format (`image_path\tlabel`) |
-| **Split** | 80% training, 20% validation |
-| **Documentation** | Document data collection source and methodology |
-
-### 🤖 Models to Use
-
-| Model | Version | Options |
-|-------|---------|---------|
-| **PPOCR v5** | Latest | `PP-OCRv5_server_rec` or `PP-OCRv5_mobile_rec` |
-| **PPOCR v4** | Previous | `PP-OCRv4_server_rec` or `PP-OCRv4_mobile_rec` |
-
-### ✨ Key Features to Demonstrate
-
-- ✅ Complete functional training pipeline
-- ✅ Complete functional inference pipeline
-- ✅ Visual annotations on images (bounding boxes, text labels, confidence scores)
-- ✅ Model comparison and analysis
-- ✅ All results clearly displayed and documented
-
----
-
-## 📚 Reference Resource
-
-<div align="center">
-
-### 🌐 [PaddleOCR Official Documentation](https://www.paddleocr.ai/main/en/index.html)
-
-All information regarding installation, training, inference, and API usage can be found in the official PaddleOCR documentation.
-
-[🔗 Visit Documentation →](https://www.paddleocr.ai/main/en/index.html)
+| Notebook | Open |
+|---|---|
+| 📓 **Training**: `PPOCR_License_Plate_Training.ipynb` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Deveshsamant/Indian-License-Plate-PPOCR/blob/main/PPOCR_License_Plate_Training.ipynb) |
+| 🔍 **Inference**: `PPOCR_License_Plate_Inference.ipynb` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/Deveshsamant/Indian-License-Plate-PPOCR/blob/main/PPOCR_License_Plate_Inference.ipynb) |
 
 </div>
 
 ---
 
-## ✅ Evaluation Criteria
+## 📋 What this project does
 
-| Criteria | Weight | Description |
-|----------|--------|-------------|
-| 🎯 **Functionality** | **50%** | Both notebooks must run successfully from start to finish |
-| 📋 **Completeness** | **30%** | All required sections and features are present |
-| 🎨 **Visualization** | **15%** | Clear annotations, results display, and comparisons |
-| 📝 **Documentation** | **5%** | Well-organized with clear explanations |
+1. **Builds a license-plate recognition dataset** from ~1.7k real Indian vehicle photos with human-typed plate numbers.
+2. **Fine-tunes two PaddleOCR recognisers** with identical settings: `PP-OCRv5_server_rec` and `PP-OCRv4_server_rec`.
+3. **Measures everything**: zero-shot baseline vs fine-tuned, loss/accuracy curves, official `tools/eval.py` metrics,
+   character error rate, speed and model size.
+4. **Exports** both models to inference format.
+5. **Runs a full detection + recognition pipeline** on whole vehicle images (`PP-OCRv5_server_det` → plate selection →
+   fine-tuned recogniser). It draws **bounding boxes, recognised text and confidence scores**, compares v5 and v4 side by side,
+   processes the whole test set in batch, and performs **error analysis**.
 
----
+The original assignment brief is in [`Intern_Assignment_PPOCR_License_Plate.md`](Intern_Assignment_PPOCR_License_Plate.md).
 
-## 📤 Submission Guidelines
+## 🗂️ Repository structure
 
-### Required Files
+```
+├── PPOCR_License_Plate_Training.ipynb    # Notebook 1: dataset → baseline → training → curves → eval → export → comparison
+├── PPOCR_License_Plate_Inference.ipynb   # Notebook 2: load models → detect + recognise → annotate → compare → batch → errors
+├── DATASET.md                            # data source, cleaning rules, split methodology, statistics
+├── Intern_Assignment_PPOCR_License_Plate.md
+└── README.md
+```
 
-1. **Two Colab Notebooks**:
-   - 📓 `PPOCR_License_Plate_Training.ipynb`
-   - 🔍 `PPOCR_License_Plate_Inference.ipynb`
+## 📊 Dataset (summary; full details in [DATASET.md](DATASET.md))
 
-### Submission Checklist
+| | |
+|---|---|
+| Source | Kaggle: [Indian vehicle license plate dataset](https://www.kaggle.com/datasets/saisirishan/indian-vehicle-dataset) (CC BY-NC-ND 4.0, used for non-commercial academic work) |
+| Content | Real photos of Indian vehicles (mostly cars) from OLX listings, Google Images and road video frames |
+| Labels | Pascal-VOC XML per image: plate bounding box + plate number (human-annotated) |
+| After cleaning | **1,691 plates** (6 dropped: 1 missing image, 2 non-plate labels such as `blur`, 3 implausible lengths) |
+| Split | **80 / 20 = 1,353 train / 338 val**, grouped **by plate number** so video frames of the same vehicle never appear in both splits |
+| Format | PaddleOCR recognition format: `crops/00042.jpg<TAB>MH20EE7601` |
 
-- [ ] Notebooks are fully executable (run top to bottom without errors)
-- [ ] Well-documented with markdown cells
-- [ ] Include all outputs and visualizations
-- [ ] Dataset meets minimum requirement (100+ images)
-- [ ] Both PPOCR v5 and v4 models are implemented
+## 🧠 Method
 
-### How to Submit
+| Step | Detail |
+|---|---|
+| Pre-processing | upper-case + keep `A–Z0–9`; crop the plate box with a 6 % / 15 % margin |
+| Models | `PP-OCRv5_server_rec` (PP-HGNetV2-B4) and `PP-OCRv4_server_rec` (PP-HGNet-small), both SVTR-HGNet with a CTC head + NRTR guidance head |
+| Initialisation | official PaddleOCR pre-trained checkpoints, original character dictionaries (heads load unchanged) |
+| Training | 60 epochs, batch 64, Adam, cosine LR 2e-4 with 2 warm-up epochs, multi-scale sampler (heights 32/48/64), each config's default augmentations (`RecAug`; v4 also `RecConAug`), best checkpoint chosen by validation accuracy |
+| Evaluation | official `tools/eval.py` (exact-match acc, normalised edit distance) + our own plate accuracy / CER / latency via the `paddleocr` API |
+| Inference | `PP-OCRv5_server_det` finds text regions → perspective crop → recogniser → **plate selection**: Indian plate regex + confidence, with merging of two-line plates |
 
-Share your notebooks via:
-- 🔗 **Google Colab** (shareable link)
-- 📦 **GitHub Repository** (with proper README)
+## 🏁 Results
 
----
+The notebooks print and plot every number. Running the training notebook writes `results/summary.json`, and the
+inference notebook writes `inference_results/summary_metrics.csv`. Copy the headline numbers from those files into this table:
 
-## 💡 Important Notes
+| Model | Zero-shot plate acc | Fine-tuned plate acc | Fine-tuned CER | End-to-end acc (full image) | ms / plate |
+|---|---|---|---|---|---|
+| PP-OCRv5_server_rec | *see notebook* | *see notebook* | *see notebook* | *see notebook* | *see notebook* |
+| PP-OCRv4_server_rec | *see notebook* | *see notebook* | *see notebook* | *see notebook* | *see notebook* |
 
-> 💬 **AI Tools Allowed**: Feel free to use ChatGPT, Claude, or any AI assistance tools
+## ▶️ How to run
 
-> ⚡ **Focus on Functionality**: The most important aspect is that your notebooks work end-to-end
+1. Open the **training notebook** in Colab → `Runtime → Change runtime type → T4 GPU` → `Runtime → Run all`.
+   * It downloads the dataset (public Kaggle dataset, so no API key is needed) and the pre-trained weights, trains both models
+     (about 35–50 min in total), evaluates them, exports them, and saves `lp_ppocr_bundle.zip` to **Google Drive →
+     `MyDrive/lp_ppocr/`** (you will be asked to authorise Drive once, in the last cell).
+2. Open the **inference notebook** → T4 GPU → `Run all`. It loads the bundle from Drive automatically (about 10 min).
+   * To test on your own photos, put them in `/content/lp_project/my_images/` or set `UPLOAD = True` in the custom-images cell.
+   * If you don't run the training notebook first, the inference notebook still runs end-to-end with the official
+     (not fine-tuned) models and prints a warning.
 
-> 📖 **Reference Documentation**: Use the official PaddleOCR website to understand PPOCR implementation
+**Pinned versions:** `paddlepaddle-gpu==3.3.1` (CUDA 12.6 wheel), `paddleocr==3.8.0`, PaddleOCR GitHub tag `v3.8.0`.
 
-> 📊 **Minimum Dataset**: 100 images is the minimum requirement; more is better
+## 🔑 Design decisions
 
-> ❓ **Questions**: Reach out if you need clarification
+* **Group split by plate number.** About 40 % of the images are video frames, often several frames of the same car.
+  A random split would leak near-duplicates into validation and give inflated scores.
+* **Zero-shot baseline + official reference model.** This shows what fine-tuning actually adds instead of reporting one
+  number in isolation.
+* **Shared detector in the inference comparison.** Both recognisers get identical text boxes, so the v5 vs v4 difference
+  comes only from recognition. Scoring on the ground-truth crop as well separates recognition errors from detection errors.
+* **Indian plate grammar** (`^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$` or Bharat series `\d{2}BH\d{4}[A-Z]{1,2}`) is used to pick
+  the plate among all text in the image (dealer stickers, brand names, etc.).
+* **Self-tested.** Both notebooks were executed top to bottom in a reduced CPU "smoke" mode (`LP_SMOKE=1`) before release.
+  The full GPU run happens in Colab.
 
----
+## 📚 References
 
-<div align="center">
-
-## 🚀 Good Luck!
-
-**Happy Coding!** 🎉
-
----
-
-Made with ❤️ for Internship Candidates
-
-</div>
+* PaddleOCR documentation: <https://www.paddleocr.ai/main/en/index.html>
+* PaddleOCR text recognition module & fine-tuning guide: <https://www.paddleocr.ai/main/en/version3.x/module_usage/text_recognition.html>
+* Dataset: Sai Sirisha N. et al., *Indian vehicle license plate dataset*, Kaggle.
