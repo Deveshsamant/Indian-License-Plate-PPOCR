@@ -59,7 +59,7 @@ The original assignment brief is in [`Intern_Assignment_PPOCR_License_Plate.md`]
 | Pre-processing | upper-case + keep `A–Z0–9`; crop the plate box with a 6 % / 15 % margin |
 | Models | `PP-OCRv5_server_rec` (PP-HGNetV2-B4) and `PP-OCRv4_server_rec` (PP-HGNet-small), both SVTR-HGNet with a CTC head + NRTR guidance head |
 | Initialisation | official PaddleOCR pre-trained checkpoints, original character dictionaries (heads load unchanged) |
-| Training | 60 epochs, batch 64, Adam, cosine LR 2e-4 with 2 warm-up epochs, multi-scale sampler (heights 32/48/64), each config's default augmentations (`RecAug`; v4 also `RecConAug`), best checkpoint chosen by validation accuracy |
+| Training | 25 epochs, batch 64, Adam, cosine LR 2e-4 with 2 warm-up epochs, multi-scale sampler (heights 32/48/64), each config's default augmentations (`RecAug`; v4 also `RecConAug`), best checkpoint chosen by validation accuracy |
 | Evaluation | official `tools/eval.py` (exact-match acc, normalised edit distance) + our own plate accuracy / CER / latency via the `paddleocr` API |
 | Inference | `PP-OCRv5_server_det` finds text regions → perspective crop → recogniser → **plate selection**: Indian plate regex + confidence, with merging of two-line plates |
 
@@ -77,7 +77,7 @@ inference notebook writes `inference_results/summary_metrics.csv`. Copy the head
 
 1. Open the **training notebook** in Colab → `Runtime → Change runtime type → T4 GPU` → `Runtime → Run all`.
    * It downloads the dataset (public Kaggle dataset, so no API key is needed) and the pre-trained weights, trains both models
-     (about 35–50 min in total), evaluates them, exports them, and saves `lp_ppocr_bundle.zip` to **Google Drive →
+     (about 75–90 min in total on a free T4), evaluates them, exports them, and saves `lp_ppocr_bundle.zip` to **Google Drive →
      `MyDrive/lp_ppocr/`** (you will be asked to authorise Drive once, in the last cell).
 2. Open the **inference notebook** → T4 GPU → `Run all`. It loads the bundle from Drive automatically (about 10 min).
    * To test on your own photos, put them in `/content/lp_project/my_images/` or set `UPLOAD = True` in the custom-images cell.
