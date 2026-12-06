@@ -65,13 +65,32 @@ The original assignment brief is in [`Intern_Assignment_PPOCR_License_Plate.md`]
 
 ## 🏁 Results
 
-The notebooks print and plot every number. Running the training notebook writes `results/summary.json`, and the
-inference notebook writes `inference_results/summary_metrics.csv`. Copy the headline numbers from those files into this table:
+Both notebooks in this repository are saved **with all their outputs** from real cloud runs.
 
-| Model | Zero-shot plate acc | Fine-tuned plate acc | Fine-tuned CER | End-to-end acc (full image) | ms / plate |
-|---|---|---|---|---|---|
-| PP-OCRv5_server_rec | *see notebook* | *see notebook* | *see notebook* | *see notebook* | *see notebook* |
-| PP-OCRv4_server_rec | *see notebook* | *see notebook* | *see notebook* | *see notebook* | *see notebook* |
+**Recognition on the 338 held-out validation plates** (training notebook, Colab T4, 25 epochs):
+
+| Model | Plate accuracy, zero-shot → fine-tuned | CER, zero-shot → fine-tuned | `eval.py` acc / norm. edit dist. | Speed | Size | Train time |
+|---|---|---|---|---|---|---|
+| PP-OCRv5_server_rec | 55.9 % → **82.5 %** | 13.6 % → **4.7 %** | 0.825 / 0.954 | 7.9 ms/plate | 84 MB | 19 min |
+| PP-OCRv4_server_rec | 60.7 % → **81.1 %** | 12.3 % → **5.6 %** | 0.811 / 0.945 | 6.1 ms/plate | 90 MB | 17 min |
+
+**Full pipeline on whole vehicle photos** (inference notebook; saved run on Kaggle CPU over a fixed random 80 of the 338
+held-out vehicles, because the free GPU quota had been used up by training; on a GPU it evaluates all 338):
+
+| Model | End-to-end plate accuracy | End-to-end CER | Recognition only (GT crop) | Plate localised (IoU ≥ 0.5) |
+|---|---|---|---|---|
+| PP-OCRv5 fine-tuned | **77.5 %** | 9.3 % | 78.8 % | 90.0 % |
+| PP-OCRv4 fine-tuned | 76.3 % | **7.5 %** | **82.5 %** | 92.5 % |
+| official PP-OCRv5 (no fine-tuning) | 62.5 % | 14.6 % | 51.3 % | 90.0 % |
+
+**Takeaways.**
+* Fine-tuning adds **+20 to +27 points** of exact plate accuracy and cuts the CER **2–3×**.
+* PP-OCRv4 is the better zero-shot model and is faster. PP-OCRv5 ends slightly ahead after fine-tuning; the gap is within noise.
+* The remaining errors are mostly **dropped characters** on plates the detector crops short, **two-line plates** (~34–42 %
+  accuracy), and very small plates.
+
+The fine-tuned models are published as [release v1.0](https://github.com/Deveshsamant/Indian-License-Plate-PPOCR/releases/tag/v1.0)
+(`lp_ppocr_bundle.zip`; non-commercial / academic use, see the licence note there).
 
 ## ▶️ How to run
 
@@ -79,10 +98,13 @@ inference notebook writes `inference_results/summary_metrics.csv`. Copy the head
    * It downloads the dataset (public Kaggle dataset, so no API key is needed) and the pre-trained weights, trains both models
      (about 75–90 min in total on a free T4), evaluates them, exports them, and saves `lp_ppocr_bundle.zip` to **Google Drive →
      `MyDrive/lp_ppocr/`** (you will be asked to authorise Drive once, in the last cell).
-2. Open the **inference notebook** → T4 GPU → `Run all`. It loads the bundle from Drive automatically (about 10 min).
+2. Open the **inference notebook** → T4 GPU → `Run all` (about 10 min on a GPU). It loads the fine-tuned models from this
+   runtime or Google Drive if the training notebook ran, and otherwise downloads them from
+   [release v1.0](https://github.com/Deveshsamant/Indian-License-Plate-PPOCR/releases/tag/v1.0), so **it also runs on its own**.
+   * **Kaggle** works too: *Add Input* → dataset `saisirishan/indian-vehicle-dataset`, Settings → Internet on (GPU optional), Run All.
+   * Without a GPU it installs CPU Paddle and evaluates a fixed random 80 of the 338 held-out vehicles.
    * To test on your own photos, put them in `/content/lp_project/my_images/` or set `UPLOAD = True` in the custom-images cell.
-   * If you don't run the training notebook first, the inference notebook still runs end-to-end with the official
-     (not fine-tuned) models and prints a warning.
+   * If no fine-tuned models can be found at all, it falls back to the official models, prints a warning, and still runs.
 
 **Pinned versions:** `paddlepaddle-gpu==3.3.1` (CUDA 12.6 wheel), `paddleocr==3.8.0`, PaddleOCR GitHub tag `v3.8.0`.
 
@@ -96,8 +118,8 @@ inference notebook writes `inference_results/summary_metrics.csv`. Copy the head
   comes only from recognition. Scoring on the ground-truth crop as well separates recognition errors from detection errors.
 * **Indian plate grammar** (`^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$` or Bharat series `\d{2}BH\d{4}[A-Z]{1,2}`) is used to pick
   the plate among all text in the image (dealer stickers, brand names, etc.).
-* **Self-tested.** Both notebooks were executed top to bottom in a reduced CPU "smoke" mode (`LP_SMOKE=1`) before release.
-  The full GPU run happens in Colab.
+* **Tested for real.** Both notebooks were first run top to bottom in a reduced local CPU "smoke" mode (`LP_SMOKE=1`), then
+  run in full in the cloud (training on a Colab T4, inference on Kaggle). The saved outputs come from those runs.
 
 ## 📚 References
 
