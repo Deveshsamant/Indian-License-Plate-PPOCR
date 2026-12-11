@@ -51,6 +51,30 @@ def _session(path: str, force_cpu: bool = False) -> ort.InferenceSession:
     return ort.InferenceSession(path, so, providers=providers)
 
 
+class _SystemGpuMutex:
+    """Windows named mutex shared by every copy of this app (web server, process_video.py, ...): two processes that
+    submit DirectML work at the same time slow each other down ~10x, taking turns per model call keeps both usable."""
+
+    def __init__(self, name='Local\\LPR_DirectML_GPU'):
+        self.h = None
+        if os.name == 'nt':
+            import ctypes
+            k = ctypes.WinDLL('kernel32', use_last_error=True)
+            k.CreateMutexW.restype = ctypes.c_void_p
+            k.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
+            k.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+            k.ReleaseMutex.argtypes = [ctypes.c_void_p]
+            self.k, self.h = k, k.CreateMutexW(None, False, name)
+
+    def acquire(self):
+        if self.h:
+            self.k.WaitForSingleObject(self.h, 0xFFFFFFFF)   # INFINITE (an abandoned mutex is also granted)
+
+    def release(self):
+        if self.h:
+            self.k.ReleaseMutex(self.h)
+
+
 class _GpuGate:
     """One model call on the GPU at a time (DirectML can deadlock when several threads submit work at once).
     Priority callers (the per-frame vehicle detector) go before waiting background work (plate reading),
@@ -60,6 +84,7 @@ class _GpuGate:
         self._cv = threading.Condition()
         self._busy = False
         self._priority_waiting = 0
+        self._system = _SystemGpuMutex()
 
     @contextmanager
     def hold(self, priority: bool = False):
@@ -71,9 +96,11 @@ class _GpuGate:
             if priority:
                 self._priority_waiting -= 1
             self._busy = True
+        self._system.acquire()                         # same thread acquires and releases (Windows mutex rule)
         try:
             yield
         finally:
+            self._system.release()
             with self._cv:
                 self._busy = False
                 self._cv.notify_all()

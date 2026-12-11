@@ -49,7 +49,7 @@ function onMessage(m) {
   }
   state.result = m;
   try {
-    for (const ev of m.events) upsertRow(ev);
+    for (const ev of m.events) ev.kind === 'merge' ? mergeRow(ev) : upsertRow(ev);
     for (const tr of m.tracks) liveRow(tr);
     updateStats(m);
   } finally {                                           // always request the next frame, even if a UI update failed;
@@ -66,6 +66,7 @@ $('videoFile').onchange = () => {
   stopRun(); stopCamera();
   video.srcObject = null; video.src = URL.createObjectURL(f); video.loop = false;
   state.source = 'file'; resetSession();
+  $('videoFile').value = '';                                // so picking the same file again still loads it
   video.onloadedmetadata = () => { setFrameSize(); video.currentTime = 0; $('runBtn').disabled = false;
                                    $('placeholder').hidden = true; $('runBtn').textContent = '▶ Start analysis'; draw(); };
 };
@@ -105,7 +106,7 @@ function startRun() {
   state.running = true; state.startedAt = performance.now();
   $('runBtn').textContent = '⏸ Pause';
   if (state.source === 'file') {
-    if (video.ended || video.currentTime >= video.duration - 0.05) { video.currentTime = 0; }
+    if (video.ended || video.currentTime >= video.duration - 0.05) { video.currentTime = 0; resetSession(); }   // run again = fresh count
     if (state.mode === 'live') { video.play(); pumpLive(); }
     else { video.pause(); state.analysisT = video.currentTime; $('progress').hidden = false; nextAnalysisStep(true); }
   } else pumpLive();
@@ -225,8 +226,8 @@ function draw() {
         tr.trail.forEach(([tx, ty], i) => { const X = v.x + tx * s, Y = v.y + ty * s; i ? octx.lineTo(X, Y) : octx.moveTo(X, Y); }); octx.stroke();
       }
       octx.strokeStyle = color; octx.lineWidth = 2.5; octx.strokeRect(x, y, w, h);
-      const parts = [`#${tr.id}`];
-      if (tr.plate && (tr.confirmed || tr.plate_conf >= 0.5)) parts.push(tr.confirmed ? tr.plate : tr.plate + '?');
+      const parts = [tr.type ? `#${tr.id} ${tr.type}` : `#${tr.id}`];
+      if (showPlate(tr)) parts.push(tr.confirmed ? tr.plate : tr.plate + '?');
       if (tr.speed != null) parts.push(`${tr.approx ? '≈' : ''}${Math.round(tr.speed)} km/h`);
       const label = parts.join('  ·  ');
       octx.font = '600 13px system-ui'; const tw = octx.measureText(label).width + 12;
@@ -245,10 +246,15 @@ function liveRow(tr) {                                     // keep the log fresh
   const row = state.rows.get(tr.id);
   if (!row && (tr.hits < 4 || (!tr.confirmed && tr.speed == null))) return;   // only stable vehicles enter the log
   const r = row || { id: tr.id, t_first: state.result?.t };
-  Object.assign(r, { plate: tr.plate ?? r.plate, plate_conf: tr.plate_conf, confirmed: tr.confirmed, speed: tr.speed,
+  Object.assign(r, { type: tr.type ?? r.type, plate: tr.plate ?? r.plate, plate_conf: tr.plate_conf, confirmed: tr.confirmed, speed: tr.speed,
                      approx: tr.approx, violation: tr.violation || r.violation, t_last: state.result?.t,
                      median_speed: tr.median_speed ?? r.median_speed, max_speed: tr.max_speed ?? r.max_speed, live: true });
   state.rows.set(tr.id, r); scheduleRender();
+}
+function mergeRow(ev) {                                    // the same vehicle was seen again: one row, its old number
+  const a = state.rows.get(ev.alias), r = state.rows.get(ev.id);
+  if (a) state.rows.set(ev.id, { ...a, ...(r || {}), id: ev.id, t_first: Math.min(a.t_first ?? Infinity, r?.t_first ?? Infinity) });
+  state.rows.delete(ev.alias); delete state.prev[ev.alias]; delete state.vel[ev.alias]; scheduleRender();
 }
 function upsertRow(ev) {
   const r = state.rows.get(ev.id) || {};
@@ -274,9 +280,9 @@ function renderLog() {
     <li class="${r.violation || r.over ? 'viol' : ''}" data-t="${r.t_first ?? ''}">
       ${r.snapshot ? `<img src="${r.snapshot}" alt="">` : '<span class="noimg"></span>'}
       <div class="who">
-        <span class="plate-mini ${r.confirmed ? '' : 'unconf'}">${r.plate && (r.confirmed || r.plate_conf >= 0.5) ? fmtPlate(r.plate) : (r.live ? 'reading…' : 'not read')}</span>
-        ${r.plate_img && (r.confirmed || r.plate_conf >= 0.5) ? `<img class="pimg" src="${r.plate_img}" alt="plate">` : ''}
-        <span class="muted small">#${r.id} · ${fmtT(r.t_first)}${r.live ? ' · on screen' : ''}</span>
+        <span class="plate-mini ${r.confirmed ? '' : 'unconf'}">${showPlate(r) ? fmtPlate(r.plate) : (r.live ? 'reading…' : 'not read')}</span>
+        ${r.plate_img && showPlate(r) ? `<img class="pimg" src="${r.plate_img}" alt="plate">` : ''}
+        <span class="muted small">#${r.id}${r.type ? ' · ' + r.type : ''} · ${fmtT(r.t_first)}${r.live ? ' · on screen' : ''}</span>
       </div>
       <div class="spd">
         <b title="median speed while tracked">${r.median_speed ? (r.approx ? '≈' : '') + Math.round(r.median_speed) : '–'}</b><span class="muted small">km/h${r.max_speed ? ` · max ${Math.round(r.max_speed)}` : ''}</span>
@@ -288,7 +294,15 @@ $('vlog').onclick = (e) => {
   const li = e.target.closest('li[data-t]'); if (!li || state.source !== 'file' || li.dataset.t === '') return;
   stopRun(); video.currentTime = +li.dataset.t;
 };
+// a plate guess that is not confirmed yet is shown only when it is plausible (length of an Indian plate, decent confidence)
+function showPlate(t) { return !!t.plate && (t.confirmed || (t.plate_conf >= 0.5 && t.plate.length >= 6 && t.plate.length <= 11)); }
+let slowFrames = 0;
 function updateStats(m) {
+  if (m && m.timings_ms) {                                  // tell the user when the GPU is being throttled
+    slowFrames = m.timings_ms.detection > 600 ? slowFrames + 1 : 0;
+    if (slowFrames === 5) setStatus('err', 'GPU running slowly – laptop power/heat limit? (see README)');
+    if (slowFrames === 0 && $('statusText').textContent.startsWith('GPU running slowly')) setStatus('ok', 'Connected');
+  }
   const rows = [...state.rows.values()], limit = +$('limit').value;
   $('sVehicles').textContent = m ? m.stats.vehicles : 0;
   $('sOnScreen').textContent = m ? m.stats.on_screen : 0;

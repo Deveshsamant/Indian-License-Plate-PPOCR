@@ -1,0 +1,22 @@
+{
+  "id": "deveshsamant7/indian-plate-detector-yolo11",
+  "title": "Indian plate detector YOLO11",
+  "code_file": "train_plate_detector.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_tpu": "false",
+  "enable_internet": "true",
+  "machine_shape": "",
+  "dataset_sources": [
+    "saisirishan/indian-vehicle-dataset",
+    "deepakat002/indian-vehicle-number-plate-yolo-annotation",
+    "kedarsai/indian-license-plates-with-labels",
+    "paneraghanshyam/gujarat-vehicle-number-plates-yolo-ready",
+    "andrewmvd/car-plate-detection"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

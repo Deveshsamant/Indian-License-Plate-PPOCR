@@ -48,6 +48,10 @@ frame ─► PP-YOLOE-S vehicle detector ─► ByteTrack-style tracker (stable 
    grammar (state codes)            from vehicle size (marked ≈)
 ```
 
+* **Vehicles keep their number when hidden.** The tracker remembers a lost vehicle for up to 3 s and finds it again by
+  appearance (colour layout) plus its predicted position; if a vehicle is lost for longer but shows the same confirmed
+  plate again, it gets its old number back. On three Indian highway clips this cut duplicate vehicle IDs by 20–27%
+  (44→32, 68→52, 90→72 vehicles logged) with the same plates read.
 * **Timestamps are media time** (video time or capture time), so speeds stay correct even when processing is slower
   than real time.
 * **Two modes:** *Real-time* plays the video normally and analyses frames as fast as the GPU allows, with plate reading in a
@@ -74,6 +78,14 @@ and the length can come from lane-marking spacing or any known distance. The cal
 traffic mode ≈ 5–8 processed frames/s in real-time mode on 1080p highway footage. CPU-only is roughly 10× slower. A faster GPU scales this up.
 Vehicle detection has priority on the GPU over background plate reading, and plates are only attempted on vehicles at least 80 px wide.
 Run only one copy of the app at a time: two processes sharing a DirectML GPU slow each other down a lot.
+
+## Troubleshooting
+
+* **Suddenly 10–50× slower** (the status shows "GPU running slowly"): the laptop is limiting the GPU's power because of heat.
+  `nvidia-smi -q -d PERFORMANCE` then shows "SW Power Cap: Active" and "SW Thermal Slowdown: Active", with the GPU stuck at about 300 MHz.
+  Use Windows power mode *Best performance* and your laptop maker's performance profile, keep the vents free, and let the machine cool.
+  Speed comes back by itself.
+* **Run one copy at a time.** The web app and `process_video.py` take turns on the GPU, but each gets roughly half the speed.
 
 ## Offline processing
 

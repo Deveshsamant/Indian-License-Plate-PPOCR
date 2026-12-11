@@ -50,6 +50,15 @@ def draw(frame, result, limit, scale):
     cv2.putText(frame, banner, (10, 23), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
 
 
+def add_event(vehicles, ev):
+    """Fold an engine event into the per-vehicle report (a 'merge' joins a re-identified vehicle to its old row)."""
+    if ev['kind'] == 'merge':
+        alias = vehicles.pop(ev['alias'], {})
+        vehicles[ev['id']] = {**alias, **vehicles.get(ev['id'], {}), 'id': ev['id']}
+        return
+    vehicles.setdefault(ev['id'], {}).update({k: v for k, v in ev.items() if v is not None})
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('video')
@@ -93,7 +102,7 @@ def main():
             small = cv2.resize(frame, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale < 1 else frame
             last = sess.process(small, f / fps)
             for ev in last['events']:
-                vehicles.setdefault(ev['id'], {}).update({k: v for k, v in ev.items() if v is not None})
+                add_event(vehicles, ev)
             draw(frame, last, args.limit, scale)
             writer.write(frame)
             done = f / max(n_frames, 1)
@@ -102,12 +111,12 @@ def main():
         f += 1
     if last is not None:                                    # close the remaining tracks
         for ev in sess.process(np.zeros_like(small), f / fps + 5)['events']:
-            vehicles.setdefault(ev['id'], {}).update({k: v for k, v in ev.items() if v is not None})
+            add_event(vehicles, ev)
     writer.release(); sess.close()
 
     rows = sorted(vehicles.values(), key=lambda r: r['id'])
     with open(base + '_vehicles.csv', 'w', newline='', encoding='utf-8') as fh:
-        cols = ['id', 'plate', 'confirmed', 'plate_conf', 'median_speed', 'max_speed', 'approx', 'violation',
+        cols = ['id', 'type', 'plate', 'confirmed', 'plate_conf', 'median_speed', 'max_speed', 'approx', 'violation',
                 'violation_speed', 't_first', 't_last']
         w = csv.DictWriter(fh, cols, extrasaction='ignore'); w.writeheader(); w.writerows(rows)
     with open(base + '_vehicles.json', 'w', encoding='utf-8') as fh:

@@ -72,12 +72,35 @@ def greedy_match(iou, thresh):
     return pairs, [r for r in range(iou.shape[0]) if r not in used_r], [c for c in range(iou.shape[1]) if c not in used_c]
 
 
+def appearance(frame, box):
+    """Colour/layout signature of a vehicle: HSV histograms of a 2x2 grid over the box (sqrt-normalised, so a dot
+    product is a Hellinger-style similarity in [0, 1]). Cheap enough to compute for every detection."""
+    h, w = frame.shape[:2]
+    x1, y1, x2, y2 = box
+    dx, dy = 0.08 * (x2 - x1), 0.08 * (y2 - y1)              # drop the edges (road / neighbours)
+    x1, y1, x2, y2 = int(max(0, x1 + dx)), int(max(0, y1 + dy)), int(min(w, x2 - dx)), int(min(h, y2 - dy))
+    if x2 - x1 < 6 or y2 - y1 < 6:
+        return None
+    hsv = cv2.cvtColor(cv2.resize(frame[y1:y2, x1:x2], (32, 32), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2HSV)
+    feats = []
+    for ys in (slice(0, 16), slice(16, 32)):
+        for xs in (slice(0, 16), slice(16, 32)):
+            cell = np.ascontiguousarray(hsv[ys, xs])
+            feats.append(cv2.calcHist([cell], [0, 1], None, [8, 4], [0, 180, 0, 256]).ravel())
+            feats.append(cv2.calcHist([cell], [2], None, [4], [0, 256]).ravel())
+    f = np.sqrt(np.concatenate(feats))
+    return (f / (np.linalg.norm(f) + 1e-9)).astype(np.float32)
+
+
 class Track:
-    def __init__(self, tid, box, score, t):
+    def __init__(self, tid, box, score, t, feat=None):
         self.id, self.box, self.score = tid, np.asarray(box, float), float(score)
         self.vel = np.zeros(4)
         self.t_first = self.t_last = t
         self.hits = 1
+        self.feat = feat                                  # running appearance signature (for re-identification)
+        self.cls = None                                   # vehicle type (multi-class detector), by vote
+        self.cls_votes = {}
         self.path = deque(maxlen=90)                      # (t, ground_x, ground_y) in image pixels (for the trail)
         self.path.append((t, *self.ground_point()))
         self.spath = deque(maxlen=90)                     # same, but only when the box is fully inside the frame
@@ -88,6 +111,7 @@ class Track:
         self.last_read_t = -1e9; self.pending = False
         self.snapshot = None; self.snapshot_area = 0; self.plate_img = None
         self.announced = False
+        self.reidentified = 0                             # times this vehicle was found again after being lost
 
     @property
     def median_speed(self):
@@ -96,16 +120,27 @@ class Track:
     def ground_point(self):
         return (self.box[0] + self.box[2]) / 2, self.box[3]   # bottom-centre = where the vehicle touches the road
 
-    def predict(self, t):
-        return self.box + self.vel * max(0.0, min(t - self.t_last, 0.5))
+    def predict(self, t, horizon=1.0):
+        """Constant-velocity guess of where the box is now (extrapolation capped at `horizon` seconds)."""
+        return self.box + self.vel * max(0.0, min(t - self.t_last, horizon))
 
-    def update(self, box, score, t, size=None):
+    def add_class(self, c, score):
+        if c is None:
+            return
+        self.cls_votes[c] = self.cls_votes.get(c, 0.0) + score
+        self.cls = max(self.cls_votes, key=self.cls_votes.get)
+
+    def update(self, box, score, t, size=None, feat=None, clean=True):
         dt = max(t - self.t_last, 1e-3)
         box = np.asarray(box, float)
-        v = (box - self.box) / dt
-        self.vel = v if self.hits == 1 else 0.7 * self.vel + 0.3 * v
+        if dt <= 0.6:                                     # do not learn a velocity across a long gap
+            v = (box - self.box) / dt
+            self.vel = v if self.hits == 1 else 0.7 * self.vel + 0.3 * v
         self.box, self.score, self.t_last = box, float(score), t
         self.hits += 1
+        if feat is not None and clean:                    # update the signature only from unoccluded views
+            f = feat if self.feat is None else 0.8 * self.feat + 0.2 * feat
+            self.feat = f / (np.linalg.norm(f) + 1e-9)
         self.path.append((t, *self.ground_point()))
         if size is not None:                              # a box cut by the frame edge moves slower than the car
             W, H = size; m = 3
@@ -114,28 +149,92 @@ class Track:
 
 
 class Tracker:
-    """ByteTrack-style: match confident detections first, then use low-confidence ones to keep existing tracks."""
+    """ByteTrack-style association plus re-identification:
+      1. confident detections <-> tracks, by overlap with the predicted box (appearance must not contradict);
+      2. weak detections keep recently-seen tracks alive (partly hidden vehicles);
+      3. vehicles that were hidden (up to `max_lost_s`) are found again by appearance + predicted position,
+         so a car that disappears behind a bus for a second keeps its number."""
 
-    def __init__(self, high=0.45, low=0.25, iou_thresh=0.25, max_lost_s=1.0, min_hits=2):
+    def __init__(self, high=0.45, low=0.25, iou_thresh=0.25, max_lost_s=3.0, min_hits=2,
+                 reid_sim=0.72, veto_sim=0.45):
         self.high, self.low, self.iou_thresh, self.max_lost_s, self.min_hits = high, low, iou_thresh, max_lost_s, min_hits
+        self.reid_sim, self.veto_sim = reid_sim, veto_sim
         self.tracks, self.next_id, self.finished = [], 1, []
 
-    def update(self, boxes, scores, t, size=None):
-        hi, lo = scores >= self.high, (scores >= self.low) & (scores < self.high)
-        pred = np.array([tr.predict(t) for tr in self.tracks]) if self.tracks else np.zeros((0, 4))
-        pairs, un_t, un_d = greedy_match(iou_matrix(pred, boxes[hi]), self.iou_thresh)
-        hi_idx = np.where(hi)[0]
+    @staticmethod
+    def _sim(tr, f):
+        return None if tr.feat is None or f is None else float(tr.feat @ f)
+
+    def update(self, boxes, scores, t, size=None, frame=None, classes=None):
+        n = len(boxes)
+        feats = [appearance(frame, b) if frame is not None else None for b in boxes]
+        det_iou = iou_matrix(boxes, boxes) if n else np.zeros((0, 0))
+        crowded = [(det_iou[i] > 0.3).sum() > 1 for i in range(n)]          # overlapping another detection
+        cls = classes if classes is not None else [None] * n
+        hi = np.where(scores >= self.high)[0]
+        lo = np.where((scores >= self.low) & (scores < self.high))[0]
+        T = self.tracks
+        gaps = np.array([t - tr.t_last for tr in T])
+        pred = np.array([tr.predict(t) for tr in T]) if T else np.zeros((0, 4))
+
+        def assign(tr, d):
+            tr.update(boxes[d], scores[d], t, size, feats[d], clean=not crowded[d])
+            tr.add_class(cls[d], float(scores[d]))
+
+        # 1) confident detections by IoU with the predicted box; a clearly different-looking vehicle is not accepted
+        iou = iou_matrix(pred, boxes[hi])
+        for r in range(len(T)):
+            for c in range(len(hi)):
+                s = self._sim(T[r], feats[hi[c]])
+                if s is not None and s < self.veto_sim:
+                    iou[r, c] = 0.0
+        pairs, un_t, un_d = greedy_match(iou, self.iou_thresh)
         for r, c in pairs:
-            self.tracks[r].update(boxes[hi_idx[c]], scores[hi_idx[c]], t, size)
-        lo_idx = np.where(lo)[0]
-        pairs2, _, _ = greedy_match(iou_matrix(pred[un_t], boxes[lo_idx]) if un_t else np.zeros((0, 0)), 0.4)
+            assign(T[r], hi[c])
+        # 2) weak detections only extend tracks seen very recently
+        recent = [r for r in un_t if gaps[r] <= 0.6]
+        pairs2, _, _ = greedy_match(iou_matrix(pred[recent], boxes[lo]) if recent and len(lo) else np.zeros((0, 0)), 0.4)
+        matched2 = {recent[r] for r, _ in pairs2}
         for r, c in pairs2:
-            self.tracks[un_t[r]].update(boxes[lo_idx[c]], scores[lo_idx[c]], t, size)
+            assign(T[recent[r]], lo[c])
+        # 3) re-identification of hidden vehicles: appearance + motion gate
+        lost = [r for r in un_t if r not in matched2 and T[r].hits >= self.min_hits and T[r].feat is not None]
+        cand = []
+        for r in lost:
+            tr = T[r]; g = gaps[r]
+            p = tr.predict(t, horizon=2.0)
+            pc = np.array([(p[0] + p[2]) / 2, (p[1] + p[3]) / 2])
+            diag = np.hypot(tr.box[2] - tr.box[0], tr.box[3] - tr.box[1])
+            for c in un_d:
+                d = hi[c]
+                s = self._sim(tr, feats[d])
+                if s is None or s < self.reid_sim:
+                    continue
+                b = boxes[d]
+                dist = np.hypot((b[0] + b[2]) / 2 - pc[0], (b[1] + b[3]) / 2 - pc[1]) / max(diag, 1.0)
+                ratio = ((b[2] - b[0]) * (b[3] - b[1])) / max((tr.box[2] - tr.box[0]) * (tr.box[3] - tr.box[1]), 1.0)
+                if dist <= 0.8 + 1.2 * g and 0.4 <= ratio <= 2.5:
+                    cand.append((s - 0.1 * dist, r, c))
+        used_r, used_c = set(), set()
+        for _, r, c in sorted(cand, reverse=True):
+            if r in used_r or c in used_c:
+                continue
+            used_r.add(r); used_c.add(c)
+            T[r].reidentified += 1
+            assign(T[r], hi[c])
+        # 4) new vehicles (not a duplicate box of a vehicle matched this frame)
+        taken = np.array([tr.box for tr in T if tr.t_last == t]) if T else np.zeros((0, 4))
         for c in un_d:
-            self.tracks.append(Track(self.next_id, boxes[hi_idx[c]], scores[hi_idx[c]], t)); self.next_id += 1
+            if c in used_c:
+                continue
+            d = hi[c]
+            if len(taken) and iou_matrix(boxes[d][None], taken).max() > 0.7:
+                continue
+            tr = Track(self.next_id, boxes[d], scores[d], t, feats[d]); tr.add_class(cls[d], float(scores[d]))
+            self.tracks.append(tr); self.next_id += 1
         alive = []
         for tr in self.tracks:
-            if t - tr.t_last > self.max_lost_s:
+            if t - tr.t_last > self.max_lost_s or (tr.hits < self.min_hits and t - tr.t_last > 0.6):
                 if tr.hits >= self.min_hits:
                     self.finished.append(tr)
             else:
@@ -262,6 +361,8 @@ class TrafficSession:
         self.worker = threading.Thread(target=self._work, daemon=True); self.worker.start()
         self.frames = 0; self.t_start = time.time(); self.proc_times = deque(maxlen=30)
         self.counted = set()
+        self.gen = 0                                      # bumped on reset: late plate reads of an old video are dropped
+        self.plate_index = {}                             # confirmed plate -> track (re-joins a vehicle seen again)
 
     # ---- configuration from the client
     def configure(self, cfg: dict):
@@ -277,7 +378,14 @@ class TrafficSession:
             c = cfg['calibration'] or {}
             self.speed.calibrate(c.get('points'), float(c.get('width_m', 3.5)), float(c.get('length_m', 10)))
         if cfg.get('reset'):
-            self.tracker = Tracker(); self.counted = set()
+            self.tracker = Tracker(); self.counted = set(); self.plate_index = {}
+            self.gen += 1
+            for q in (self.jobs, self.done):
+                while not q.empty():
+                    try:
+                        q.get_nowait()
+                    except queue.Empty:
+                        break
 
     def close(self):
         self.stop.set()
@@ -294,14 +402,16 @@ class TrafficSession:
     def _work(self):
         while not self.stop.is_set():
             try:
-                tid, crop = self.jobs.get(timeout=0.2)
+                gen, tid, crop = self.jobs.get(timeout=0.2)
             except queue.Empty:
                 continue
+            if gen != self.gen:                        # queued before a reset (previous video)
+                continue
             try:
-                self.done.put((tid, *self._read(crop)))
+                self.done.put((gen, tid, *self._read(crop)))
             except Exception as e:                     # never kill the worker
                 print('[traffic] plate read failed:', e)
-                self.done.put((tid, None, None))
+                self.done.put((gen, tid, None, None))
 
     def _apply_read(self, tr, res, plate_img):
         tr.pending = False
@@ -315,6 +425,29 @@ class TrafficSession:
             tr.confirmed = True
         if plate_img is not None and plate_img.size and (tr.plate_img is None or res.valid_format):
             tr.plate_img = jpeg_b64(plate_img, 240, 90)
+
+    def _join_same_plate(self, tr, t, events, window_s=30.0):
+        """A vehicle that was out of sight for longer than the tracker can bridge, but shows the same confirmed plate
+        again, gets its old number back (one vehicle, one row, counted once)."""
+        old = self.plate_index.get(tr.plate)
+        if old is not None and old is not tr and old.id != tr.id and t - old.t_last <= window_s:
+            alias = tr.id
+            tr.id, tr.t_first = old.id, min(old.t_first, tr.t_first)
+            tr.reads = old.reads + tr.reads
+            tr.speeds = old.speeds + tr.speeds
+            tr.max_speed = max([v for v in (old.max_speed, tr.max_speed) if v is not None], default=None)
+            if old.snapshot_area > tr.snapshot_area:
+                tr.snapshot, tr.snapshot_area = old.snapshot, old.snapshot_area
+            tr.violation = tr.violation or old.violation
+            tr.violation_speed = tr.violation_speed or old.violation_speed
+            tr.reidentified += old.reidentified + 1
+            for lst in (self.tracker.tracks, self.tracker.finished):
+                if old in lst:
+                    lst.remove(old)
+            if alias in self.counted:
+                self.counted.discard(alias); self.counted.add(tr.id)
+            events.append({'kind': 'merge', 'id': tr.id, 'alias': alias})
+        self.plate_index[tr.plate] = tr
 
     @staticmethod
     def _crop(frame, box):
@@ -333,12 +466,14 @@ class TrafficSession:
         t0 = time.perf_counter()
         index = {tr.id: tr for tr in self.tracker.tracks}
         while not self.done.empty():                     # results from the background reader
-            tid, res, plate_img = self.done.get()
-            if tid in index:
+            gen, tid, res, plate_img = self.done.get()
+            if gen == self.gen and tid in index:
                 self._apply_read(index[tid], res, plate_img)
-        boxes, scores = self.detector(frame)
+        det = self.detector(frame)
+        boxes, scores = det[0], det[1]
+        classes = det[2] if len(det) > 2 else None
         t_det = time.perf_counter()
-        visible = self.tracker.update(boxes, scores, t, (frame.shape[1], frame.shape[0]))
+        visible = self.tracker.update(boxes, scores, t, (frame.shape[1], frame.shape[0]), frame=frame, classes=classes)
         events = []
         self.speed.img_w = frame.shape[1]
         for tr in visible:
@@ -368,9 +503,10 @@ class TrafficSession:
                 if self.jobs.full():
                     break
                 tr.last_read_t, tr.pending = t, True
-                self.jobs.put((tr.id, self._crop(frame, tr.box)))
+                self.jobs.put((self.gen, tr.id, self._crop(frame, tr.box)))
         for tr in visible:
             if tr.confirmed and not tr.announced:
+                self._join_same_plate(tr, t, events)
                 tr.announced = True
                 events.append(self._event(tr, 'plate'))
         while self.tracker.finished:                      # vehicles that left the scene (ignore brief flickers)
@@ -394,6 +530,7 @@ class TrafficSession:
     @staticmethod
     def _track_json(tr):
         return {'id': tr.id, 'hits': tr.hits, 'box': [round(float(v), 1) for v in tr.box], 'score': round(tr.score, 3),
+                'type': tr.cls, 'reid': tr.reidentified,
                 'plate': tr.plate, 'plate_conf': round(tr.plate_conf, 3), 'confirmed': tr.confirmed,
                 'speed': None if tr.speed is None else round(tr.speed, 1), 'approx': tr.speed_approx,
                 'median_speed': None if tr.median_speed is None else round(tr.median_speed, 1),
@@ -402,7 +539,7 @@ class TrafficSession:
 
     def _event(self, tr, kind):
         avg = float(np.mean(tr.speeds)) if tr.speeds else None
-        return {'kind': kind, 'id': tr.id, 'plate': tr.plate, 'plate_conf': round(tr.plate_conf, 3),
+        return {'kind': kind, 'id': tr.id, 'type': tr.cls, 'plate': tr.plate, 'plate_conf': round(tr.plate_conf, 3),
                 'confirmed': tr.confirmed, 'speed': None if tr.speed is None else round(tr.speed, 1),
                 'max_speed': None if tr.max_speed is None else round(tr.max_speed, 1),
                 'avg_speed': None if avg is None else round(avg, 1), 'approx': tr.speed_approx,
