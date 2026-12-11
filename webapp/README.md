@@ -19,7 +19,8 @@ cd webapp
 `start.bat` creates `.venv`, installs `requirements.txt`, runs `download_models.py`, starts the server and opens
 <http://127.0.0.1:8000>. Manual start: `.venv\Scripts\python app.py`.
 
-**Models** (`webapp/models/`, about 210 MB, not stored in git):
+**Models** (`webapp/models/`, about 210 MB, not stored in git) are downloaded automatically by `download_models.py` from
+[release v1.0](https://github.com/Deveshsamant/Indian-License-Plate-PPOCR/releases/tag/v1.0) (`lpr_onnx_models.zip`, 183 MB):
 
 | File | Role | Source |
 |---|---|---|
