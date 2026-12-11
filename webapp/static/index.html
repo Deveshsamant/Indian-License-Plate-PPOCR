@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indian Number Plate Reader</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">IND</span>
+    <div>
+      <h1>Number Plate Reader</h1>
+      <p class="sub">Fine-tuned PaddleOCR (PP-OCRv5 / PP-OCRv4) · runs locally</p>
+    </div>
+  </div>
+  <div class="status" id="status"><span class="dot"></span><span id="statusText">Connecting…</span></div>
+</header>
+
+<main class="layout">
+  <section class="panel left">
+    <label id="drop" class="drop" tabindex="0">
+      <input id="file" type="file" accept="image/*" hidden>
+      <div class="drop-inner" id="dropInner">
+        <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="currentColor" d="M19 7v2.99s-1.99.01-2 0V7h-3s.01-1.99 0-2h3V2h2v3h3v2h-3zm-3 4V8h-3V5H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-8h-3zM5 19l3-4 2 3 3-4 4 5H5z"/></svg>
+        <strong>Drop a car photo here</strong>
+        <span>or <u>browse</u> · or paste with Ctrl+V</span>
+      </div>
+      <div class="stage" id="stage" hidden>
+        <img id="photo" alt="Uploaded car photo">
+        <svg id="overlay" class="overlay"></svg>
+        <div class="busy" id="busy" hidden><div class="spinner"></div></div>
+      </div>
+    </label>
+    <div class="controls">
+      <div class="seg" role="radiogroup" aria-label="Recogniser">
+        <button class="seg-btn active" data-model="PP-OCRv5" role="radio" aria-checked="true">PP-OCRv5</button>
+        <button class="seg-btn" data-model="PP-OCRv4" role="radio" aria-checked="false">PP-OCRv4</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="showAll"> show all text boxes</label>
+      <button class="ghost" id="newBtn" hidden>New photo</button>
+    </div>
+  </section>
+
+  <section class="panel right">
+    <div class="result" id="result">
+      <p class="label">Detected plate</p>
+      <div class="plate empty" id="plate">
+        <span class="plate-ind">IND</span>
+        <span class="plate-text" id="plateText">— — — —</span>
+      </div>
+      <div class="meta" id="meta" hidden>
+        <div class="conf">
+          <div class="conf-row"><span>Confidence</span><b id="confVal">–</b></div>
+          <div class="bar"><span id="confBar"></span></div>
+        </div>
+        <div class="chips">
+          <span class="chip" id="formatChip">–</span>
+          <span class="chip" id="timeChip">–</span>
+          <span class="chip" id="modelChip">–</span>
+        </div>
+        <div class="actions">
+          <button class="primary" id="copyBtn">Copy number</button>
+        </div>
+        <div class="crop-wrap"><p class="label">Plate crop</p><canvas id="crop"></canvas></div>
+      </div>
+      <p class="hint" id="hint">Upload a photo of a vehicle with a visible Indian number plate.</p>
+    </div>
+
+    <div class="history">
+      <p class="label">Recent reads</p>
+      <ul id="history"><li class="muted">Nothing yet</li></ul>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">Detector: PP-OCRv5 mobile · Recogniser: fine-tuned on 1,353 Indian plates · ONNX Runtime</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

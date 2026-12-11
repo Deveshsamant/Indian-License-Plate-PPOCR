@@ -1,0 +1,9 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+onnxruntime-directml>=1.18 ; sys_platform == "win32"
+onnxruntime>=1.18 ; sys_platform != "win32"
+opencv-python-headless>=4.8
+pyclipper>=1.3
+pyyaml>=6.0
+numpy>=1.24
