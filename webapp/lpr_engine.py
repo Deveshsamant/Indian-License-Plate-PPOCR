@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import os
 import re
+import threading
 import time
 from dataclasses import dataclass, field
 
@@ -19,21 +20,24 @@ import onnxruntime as ort
 import pyclipper
 import yaml
 
-PLATE_RE = re.compile(r'^([A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}|\d{2}BH\d{4}[A-Z]{1,2})$')
+# Indian registration marks: <state/UT code><district 1-2 digits><series 0-3 letters><number 1-4 digits>, or Bharat series
+STATE_CODES = ('AN AP AR AS BR CG CH DD DL DN GA GJ HP HR JH JK KA KL LA LD MH ML MN MP MZ NL OD OR PB PY RJ SK TN TR TS '
+               'UA UK UP WB').split()
+PLATE_RE = re.compile(r'^((?:' + '|'.join(STATE_CODES) + r')\d{1,2}[A-Z]{0,3}\d{1,4}|\d{2}BH\d{4}[A-Z]{1,2})$')
 
 
 def normalize_plate(text: str) -> str:
     return re.sub(r'[^A-Z0-9]', '', str(text).upper())
 
 
-def _session(path: str) -> ort.InferenceSession:
+def _session(path: str, force_cpu: bool = False) -> ort.InferenceSession:
     """GPU when available (CUDA, or DirectML = any DirectX-12 GPU on Windows), otherwise CPU.
     Set LPR_DEVICE=cpu to force the CPU."""
     so = ort.SessionOptions()
     so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
     so.intra_op_num_threads = max(1, (os.cpu_count() or 4))
     so.log_severity_level = 3
-    wanted = ['CPUExecutionProvider'] if os.environ.get('LPR_DEVICE', '').lower() == 'cpu' else \
+    wanted = ['CPUExecutionProvider'] if force_cpu or os.environ.get('LPR_DEVICE', '').lower() == 'cpu' else \
         ['CUDAExecutionProvider', 'DmlExecutionProvider', 'CPUExecutionProvider']
     providers = [p for p in wanted if p in ort.get_available_providers()]
     dml_dev = os.environ.get('LPR_DML_DEVICE')            # DirectML adapter index (laptops: 0/1 = iGPU or dGPU)
@@ -46,17 +50,24 @@ def _session(path: str) -> ort.InferenceSession:
     return ort.InferenceSession(path, so, providers=providers)
 
 
+_GPU_LOCK = threading.Lock()   # DirectML can deadlock when several threads submit work at once -> take turns
+
+
 def _run(model, x):
-    """Run a session; if the GPU backend fails (e.g. a driver timeout), rebuild it on the CPU and retry once."""
+    """Run a session (x = array for the single input, or a feed dict); if the GPU backend fails
+    (e.g. a driver timeout), rebuild that model on the CPU and retry once."""
+    feed = x if isinstance(x, dict) else {model.inp: x}
     try:
-        return model.sess.run(None, {model.inp: x})
+        if model.sess.get_providers()[0] == 'CPUExecutionProvider':
+            return model.sess.run(None, feed)
+        with _GPU_LOCK:
+            return model.sess.run(None, feed)
     except Exception as e:
         if model.sess.get_providers()[0] == 'CPUExecutionProvider':
             raise
-        print(f'[lpr] GPU inference failed ({str(e)[:80]}...) - switching this model to CPU')
-        os.environ['LPR_DEVICE'] = 'cpu'
-        model.sess = _session(model.onnx_path)
-        return model.sess.run(None, {model.inp: x})
+        print(f'[lpr] GPU inference failed ({str(e)[:80]}...) - switching {os.path.basename(model.onnx_path)} to CPU')
+        model.sess = _session(model.onnx_path, force_cpu=True)
+        return model.sess.run(None, feed)
 
 
 def active_device(sess: ort.InferenceSession) -> str:

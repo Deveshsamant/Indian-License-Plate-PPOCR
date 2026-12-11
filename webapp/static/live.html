@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live traffic · Number Plate Reader</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">IND</span>
+    <div>
+      <h1>Traffic Monitor</h1>
+      <p class="sub">Multi-vehicle tracking · number plates · speed &amp; violations</p>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Mode">
+    <a href="/">Photo</a>
+    <a href="/live" class="active" aria-current="page">Live &amp; video</a>
+  </nav>
+  <div class="status" id="status"><span class="dot"></span><span id="statusText">Connecting…</span></div>
+</header>
+
+<main class="layout live-layout">
+  <section class="panel left">
+    <div class="toolbar">
+      <button class="primary" id="openBtn">Open video</button>
+      <input type="file" id="videoFile" accept="video/*" hidden>
+      <button class="ghost" id="camBtn">Use webcam</button>
+      <button class="ghost" id="runBtn" disabled>▶ Start analysis</button>
+      <div class="seg" role="radiogroup" aria-label="Processing mode">
+        <button class="seg-btn active" data-mode="live" role="radio" aria-checked="true" title="Video plays normally; frames are analysed as fast as the GPU allows">Real-time</button>
+        <button class="seg-btn" data-mode="analysis" role="radio" aria-checked="false" title="Steps through the video every 0.1 s; slower but every frame is analysed (best for speed)">Accurate</button>
+      </div>
+    </div>
+
+    <div class="vstage" id="vstage">
+      <video id="video" playsinline muted></video>
+      <canvas id="ov"></canvas>
+      <div class="placeholder" id="placeholder">
+        <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path fill="currentColor" d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+        <strong>Open a traffic video or start the webcam</strong>
+        <span>Vehicles are detected, tracked, their plates read and speeds estimated</span>
+      </div>
+      <div class="calib-hint" id="calibHint" hidden>Click 4 road points in order: <b>near-left → near-right → far-right → far-left</b> of a rectangle on the road</div>
+    </div>
+    <div class="progress" id="progress" hidden><span id="progressBar"></span></div>
+
+    <div class="controls">
+      <label class="field">Speed limit <input type="number" id="limit" value="60" min="5" max="200" step="5"> km/h</label>
+      <button class="ghost" id="calBtn">Calibrate speed</button>
+      <span class="chip warn" id="calState" title="Without calibration, speed is estimated from vehicle size (rough)">≈ uncalibrated</span>
+      <label class="field">OCR
+        <select id="model"><option>PP-OCRv5</option><option>PP-OCRv4</option></select>
+      </label>
+      <label class="toggle"><input type="checkbox" id="trails" checked> trails</label>
+      <button class="ghost" id="resetBtn">Reset</button>
+    </div>
+
+    <form class="calib-form" id="calibForm" hidden>
+      <p>The 4 points form a rectangle on the road surface. Enter its real size (e.g. one lane = 3.5 m wide; use lane markings or a known distance for the length).</p>
+      <label class="field">Width <input type="number" id="calW" value="3.5" step="0.1" min="0.5"> m</label>
+      <label class="field">Length <input type="number" id="calL" value="10" step="0.5" min="1"> m</label>
+      <button type="submit" class="primary" id="calSave" disabled>Save calibration</button>
+      <button type="button" class="ghost" id="calCancel">Cancel</button>
+      <button type="button" class="ghost" id="calClear">Remove calibration</button>
+    </form>
+  </section>
+
+  <section class="panel right">
+    <div class="stats">
+      <div class="stat"><span class="k">Vehicles</span><b id="sVehicles">0</b></div>
+      <div class="stat"><span class="k">On screen</span><b id="sOnScreen">0</b></div>
+      <div class="stat"><span class="k">Plates read</span><b id="sPlates">0</b></div>
+      <div class="stat bad"><span class="k">Over limit</span><b id="sViol">0</b></div>
+      <div class="stat"><span class="k">Avg speed</span><b id="sAvg">–</b></div>
+      <div class="stat"><span class="k">Processing</span><b id="sFps">–</b></div>
+    </div>
+    <div class="log-head">
+      <p class="label">Vehicle log</p>
+      <div>
+        <label class="toggle small"><input type="checkbox" id="onlyViol"> only violations</label>
+        <button class="ghost small" id="csvBtn" disabled>Export CSV</button>
+      </div>
+    </div>
+    <ul class="vlog" id="vlog"><li class="muted">No vehicles yet</li></ul>
+  </section>
+</main>
+
+<footer class="foot">Vehicle detector: PP-YOLOE-S (vehicle) · Plate: PP-OCRv5 mobile det + fine-tuned recogniser · ONNX Runtime</footer>
+<script src="/static/live.js"></script>
+</body>
+</html>

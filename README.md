@@ -37,6 +37,7 @@ The original assignment brief is in [`Intern_Assignment_PPOCR_License_Plate.md`]
 ├── PPOCR_License_Plate_Training.ipynb    # Notebook 1: dataset → baseline → training → curves → eval → export → comparison
 ├── PPOCR_License_Plate_Inference.ipynb   # Notebook 2: load models → detect + recognise → annotate → compare → batch → errors
 ├── DATASET.md                            # data source, cleaning rules, split methodology, statistics
+├── webapp/                               # local web app: photo reader + live traffic monitor (see webapp/README.md)
 ├── Intern_Assignment_PPOCR_License_Plate.md
 └── README.md
 ```
@@ -91,6 +92,18 @@ held-out vehicles, because the free GPU quota had been used up by training; on a
 
 The fine-tuned models are published as [release v1.0](https://github.com/Deveshsamant/Indian-License-Plate-PPOCR/releases/tag/v1.0)
 (`lp_ppocr_bundle.zip`; non-commercial / academic use, see the licence note there).
+
+## 🚦 Bonus: local web app (photo + live traffic monitor)
+
+[`webapp/`](webapp/) turns the fine-tuned models into a local web app that runs on your own machine (ONNX Runtime, GPU via DirectML/CUDA):
+
+* **Photo mode:** drop a car photo and get the plate in about 0.6 s, with the box, crop and confidence.
+* **Live & video mode:** a video file or webcam gets **multi-vehicle detection and tracking**, **plate reading per vehicle**
+  (with votes combined across frames), **speed estimation** (click-to-calibrate road homography, validated within 1% on a
+  ground-truth clip), **speed-limit violations**, a vehicle log with snapshots and CSV export.
+* **`process_video.py`:** offline batch processing to an annotated MP4 + CSV/JSON report.
+
+Start it with `webapp\start.bat`. Details, design and verified results are in [webapp/README.md](webapp/README.md).
 
 ## ▶️ How to run
 

@@ -1,4 +1,4 @@
-"""Download the ONNX models used by the web app (fine-tuned recognisers + PP-OCRv5 mobile detector).
+"""Download the ONNX models used by the web app (vehicle detector, text detector, fine-tuned recognisers).
 
     python download_models.py
 """
@@ -11,7 +11,7 @@ URL = os.environ.get('LPR_ONNX_URL',
                      'https://github.com/Deveshsamant/Indian-License-Plate-PPOCR/releases/download/v1.0/lpr_onnx_models.zip')
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEST = os.path.join(HERE, 'models')
-NEEDED = ['PP-OCRv5_mobile_det.onnx', 'PP-OCRv5_server_rec_plate.onnx', 'PP-OCRv5_server_rec_plate.yml',
+NEEDED = ['PP-YOLOE-S_vehicle.onnx', 'PP-OCRv5_mobile_det.onnx', 'PP-OCRv5_server_rec_plate.onnx', 'PP-OCRv5_server_rec_plate.yml',
           'PP-OCRv4_server_rec_plate.onnx', 'PP-OCRv4_server_rec_plate.yml']
 
 
