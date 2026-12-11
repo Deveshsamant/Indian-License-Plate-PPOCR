@@ -48,11 +48,14 @@ function onMessage(m) {
     state.prev[tr.id] = { box: tr.box, t: m.t };
   }
   state.result = m;
-  for (const ev of m.events) upsertRow(ev);
-  for (const tr of m.tracks) liveRow(tr);
-  updateStats(m);
-  if (state.running) {
-    if (state.mode === 'analysis') nextAnalysisStep(); else requestAnimationFrame(pumpLive);
+  try {
+    for (const ev of m.events) upsertRow(ev);
+    for (const tr of m.tracks) liveRow(tr);
+    updateStats(m);
+  } finally {                                           // always request the next frame, even if a UI update failed;
+    if (state.running) {                                // a timer (not requestAnimationFrame) keeps going in background tabs
+      if (state.mode === 'analysis') nextAnalysisStep(); else setTimeout(pumpLive, 0);
+    }
   }
 }
 

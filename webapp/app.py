@@ -37,6 +37,16 @@ app = FastAPI(title='Indian Number Plate Reader', docs_url='/api/docs')
 app.mount('/static', StaticFiles(directory=os.path.join(HERE, 'static')), name='static')
 
 
+@app.middleware('http')
+async def revalidate_pages(request, call_next):
+    """Browsers must check with the server before reusing a cached page/script (a cheap 304 when unchanged),
+    so an updated app is never run with stale JavaScript."""
+    response = await call_next(request)
+    if request.url.path in ('/', '/live') or request.url.path.startswith('/static/'):
+        response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
 @app.get('/')
 def index():
     return FileResponse(os.path.join(HERE, 'static', 'index.html'))

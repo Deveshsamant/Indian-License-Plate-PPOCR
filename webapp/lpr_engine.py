@@ -12,6 +12,7 @@ import os
 import re
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import cv2
@@ -50,17 +51,45 @@ def _session(path: str, force_cpu: bool = False) -> ort.InferenceSession:
     return ort.InferenceSession(path, so, providers=providers)
 
 
-_GPU_LOCK = threading.Lock()   # DirectML can deadlock when several threads submit work at once -> take turns
+class _GpuGate:
+    """One model call on the GPU at a time (DirectML can deadlock when several threads submit work at once).
+    Priority callers (the per-frame vehicle detector) go before waiting background work (plate reading),
+    so a frame never queues behind more than the one call already running."""
+
+    def __init__(self):
+        self._cv = threading.Condition()
+        self._busy = False
+        self._priority_waiting = 0
+
+    @contextmanager
+    def hold(self, priority: bool = False):
+        with self._cv:
+            if priority:
+                self._priority_waiting += 1
+            while self._busy or (not priority and self._priority_waiting):
+                self._cv.wait()
+            if priority:
+                self._priority_waiting -= 1
+            self._busy = True
+        try:
+            yield
+        finally:
+            with self._cv:
+                self._busy = False
+                self._cv.notify_all()
 
 
-def _run(model, x):
+_GPU = _GpuGate()
+
+
+def _run(model, x, priority: bool = False):
     """Run a session (x = array for the single input, or a feed dict); if the GPU backend fails
     (e.g. a driver timeout), rebuild that model on the CPU and retry once."""
     feed = x if isinstance(x, dict) else {model.inp: x}
     try:
         if model.sess.get_providers()[0] == 'CPUExecutionProvider':
             return model.sess.run(None, feed)
-        with _GPU_LOCK:
+        with _GPU.hold(priority):
             return model.sess.run(None, feed)
     except Exception as e:
         if model.sess.get_providers()[0] == 'CPUExecutionProvider':

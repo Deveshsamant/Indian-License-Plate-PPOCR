@@ -40,7 +40,7 @@ class VehicleDetector:
         h, w = img.shape[:2]
         x = cv2.resize(img, (640, 640), interpolation=cv2.INTER_LINEAR)[:, :, ::-1].astype(np.float32) / 255.0
         x = ((x - MEAN) / STD).transpose(2, 0, 1)[None]
-        out = _run(self, {'image': x, 'scale_factor': np.array([[640 / h, 640 / w]], np.float32)})[0]
+        out = _run(self, {'image': x, 'scale_factor': np.array([[640 / h, 640 / w]], np.float32)}, priority=True)[0]
         out = out[out[:, 1] >= self.conf]
         boxes = out[:, 2:6].copy()
         boxes[:, [0, 2]] = boxes[:, [0, 2]].clip(0, w - 1)
@@ -250,6 +250,7 @@ class TrafficSession:
     mode='analysis': plate reading runs inline (deterministic, every frame fully processed)."""
 
     MIN_LOG_HITS = 4                                      # a vehicle is counted/logged after 4 detections
+    MIN_READ_W = 80                                       # px: narrower vehicles never show a readable plate
 
     def __init__(self, detector: VehicleDetector, reader: PlateReader):
         self.detector, self.reader = detector, reader
@@ -357,7 +358,7 @@ class TrafficSession:
                 self.counted.add(tr.id)
         # schedule plate reads: biggest unconfirmed vehicles first, at most every 0.3 s per vehicle
         cands = sorted([tr for tr in visible if not tr.confirmed and not tr.pending and t - tr.last_read_t >= 0.3
-                        and (tr.box[2] - tr.box[0]) >= 40], key=lambda tr: -(tr.box[2] - tr.box[0]) * (tr.box[3] - tr.box[1]))
+                        and (tr.box[2] - tr.box[0]) >= self.MIN_READ_W], key=lambda tr: -(tr.box[2] - tr.box[0]) * (tr.box[3] - tr.box[1]))
         if self.mode == 'analysis':
             for tr in cands[:self.reads_per_frame]:
                 tr.last_read_t = t

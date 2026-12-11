@@ -70,8 +70,10 @@ and the length can come from lane-marking spacing or any known distance. The cal
 | Real street footage: Bengaluru, HSR Layout (free [Pexels clip](https://www.pexels.com/video/indian-city-bengaluru-hsr-layout-main-road-traffic-16177622/), 1080p, 10.7 s, dense mixed traffic) | dozens of cars, autos and bikes tracked; 4–5 plates confirmed per run (e.g. `KA01MW4498`, `HR51AZ3919`, `TN55CZ5446`); uncalibrated median speed ≈ 19–22 km/h |
 | Photo mode on 60 held-out dataset photos | 82% of plates exactly right, end-to-end |
 
-**Speed on this laptop** (GTX 1650 Ti via DirectML): photo mode ≈ 0.6 s per photo; vehicle detection ≈ 0.11 s per frame; traffic
-mode ≈ 3–4.5 processed frames/s in real-time mode. CPU-only is roughly 10× slower. A faster GPU scales this up.
+**Speed on this laptop** (GTX 1650 Ti via DirectML): photo mode ≈ 0.15 s per photo; vehicle detection ≈ 50–80 ms per frame;
+traffic mode ≈ 5–8 processed frames/s in real-time mode on 1080p highway footage. CPU-only is roughly 10× slower. A faster GPU scales this up.
+Vehicle detection has priority on the GPU over background plate reading, and plates are only attempted on vehicles at least 80 px wide.
+Run only one copy of the app at a time: two processes sharing a DirectML GPU slow each other down a lot.
 
 ## Offline processing
 
